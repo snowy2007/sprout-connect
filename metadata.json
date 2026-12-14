@@ -1,0 +1,11 @@
+{
+  "name": "Sprout – Smart Food Saver",
+  "description": "AI-powered Indian household food inventory, expiry safety tracker, regional recipe studio, smart shopping list, and sustainability platform aligned with SDG 12.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

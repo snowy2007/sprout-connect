@@ -1,0 +1,565 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && isVerified() && (
+        request.auth.token.email == 'kavitasirvastav123@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function memberDoc(householdId) {
+      return get(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    function isHouseholdMember(householdId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    function canEditHousehold(householdId) {
+      return isHouseholdMember(householdId) && memberDoc(householdId).data.role in ['owner', 'editor'];
+    }
+
+    function isHouseholdOwner(householdId) {
+      return isHouseholdMember(householdId) && memberDoc(householdId).data.role == 'owner';
+    }
+
+    function isValidStringList(arr, maxItems, maxLen) {
+      return arr is list && arr.size() <= maxItems && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxLen));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'activeHouseholdId', 'householdSize', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'activeHouseholdId', 'householdSize', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.activeHouseholdId is string && data.activeHouseholdId.size() <= 128 && data.activeHouseholdId.matches('^[a-zA-Z0-9_\\-]*$')
+        && data.householdSize is int && data.householdSize >= 1 && data.householdSize <= 30
+        && data.dietaryPreference in ['Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan', 'Jain']
+        && isValidStringList(data.regionalCuisines, 12, 40)
+        && data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'expiryRemindersEnabled', 'reminderLeadDays', 'allowAiInventoryContext', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'expiryRemindersEnabled', 'reminderLeadDays', 'allowAiInventoryContext', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 160
+        && data.expiryRemindersEnabled is bool
+        && data.reminderLeadDays is int && data.reminderLeadDays >= 1 && data.reminderLeadDays <= 14
+        && data.allowAiInventoryContext is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'grantedAt'])
+        && isValidId(data.uid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidHousehold(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'size', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'ownerId', 'size', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidId(data.ownerId)
+        && data.size is int && data.size >= 1 && data.size <= 30
+        && data.dietaryPreference in ['Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan', 'Jain']
+        && isValidStringList(data.regionalCuisines, 12, 40)
+        && data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 30
+        && data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 24 && data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'dietaryNote', 'inviteCodeUsed', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'dietaryNote', 'inviteCodeUsed', 'joinedAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['owner', 'editor', 'viewer']
+        && data.dietaryNote is string && data.dietaryNote.size() <= 120
+        && data.inviteCodeUsed is string && data.inviteCodeUsed.size() <= 24
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHouseholdInvite(data) {
+      return data.keys().hasAll(['householdId', 'householdName', 'role', 'createdBy', 'status', 'createdAt'])
+        && data.keys().hasOnly(['householdId', 'householdName', 'role', 'createdBy', 'status', 'createdAt'])
+        && isValidId(data.householdId)
+        && data.householdName is string && data.householdName.size() >= 1 && data.householdName.size() <= 80
+        && data.role in ['editor', 'viewer']
+        && isValidId(data.createdBy)
+        && data.status in ['active', 'revoked']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInventoryItem(data, householdId) {
+      return data.keys().hasAll(['householdId', 'name', 'category', 'quantity', 'weight', 'unit', 'purchaseDate', 'bestBeforeDate', 'useByDate', 'condition', 'storageLocation', 'priceInr', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['householdId', 'name', 'category', 'quantity', 'weight', 'unit', 'purchaseDate', 'bestBeforeDate', 'useByDate', 'condition', 'storageLocation', 'priceInr', 'notes', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.householdId == householdId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 10000
+        && data.weight is number && data.weight >= 0 && data.weight <= 100000
+        && data.unit in ['kg', 'g', 'litre', 'ml', 'pieces', 'packets']
+        && data.purchaseDate is string && data.purchaseDate.size() <= 20
+        && data.bestBeforeDate is string && data.bestBeforeDate.size() <= 20
+        && data.useByDate is string && data.useByDate.size() <= 20
+        && data.condition in ['Fresh', 'Opened', 'Ripening', 'Inspect Label', 'Spoiled']
+        && data.storageLocation is string && data.storageLocation.size() >= 1 && data.storageLocation.size() <= 50
+        && data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 1000000
+        && data.notes is string && data.notes.size() <= 400
+        && data.status in ['active', 'consumed', 'donated', 'composted', 'recycled', 'discarded']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShoppingItem(data, householdId) {
+      return data.keys().hasAll(['householdId', 'name', 'category', 'quantity', 'unit', 'purchased', 'addedToInventory', 'estimatedPriceInr', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['householdId', 'name', 'category', 'quantity', 'unit', 'purchased', 'addedToInventory', 'estimatedPriceInr', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.householdId == householdId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 50
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && data.unit in ['kg', 'g', 'litre', 'ml', 'pieces', 'packets']
+        && data.purchased is bool
+        && data.addedToInventory is bool
+        && data.estimatedPriceInr is number && data.estimatedPriceInr >= 0 && data.estimatedPriceInr <= 1000000
+        && data.notes is string && data.notes.size() <= 240
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedRecipe(data, householdId) {
+      return data.keys().hasAll(['householdId', 'title', 'cuisine', 'mealType', 'dietType', 'prepTimeMinutes', 'difficulty', 'ingredients', 'steps', 'substitutions', 'missingIngredients', 'plannedDay', 'safetyNote', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['householdId', 'title', 'cuisine', 'mealType', 'dietType', 'prepTimeMinutes', 'difficulty', 'ingredients', 'steps', 'substitutions', 'missingIngredients', 'plannedDay', 'safetyNote', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.householdId == householdId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.cuisine is string && data.cuisine.size() >= 1 && data.cuisine.size() <= 60
+        && data.mealType is string && data.mealType.size() >= 1 && data.mealType.size() <= 40
+        && data.dietType in ['Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan']
+        && data.prepTimeMinutes is int && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 600
+        && data.difficulty in ['Easy', 'Medium', 'Hard']
+        && isValidStringList(data.ingredients, 30, 140)
+        && isValidStringList(data.steps, 30, 500)
+        && isValidStringList(data.substitutions, 15, 200)
+        && isValidStringList(data.missingIngredients, 20, 120)
+        && data.plannedDay is string && data.plannedDay.size() <= 40
+        && data.safetyNote is string && data.safetyNote.size() <= 300
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityRecord(data, householdId) {
+      return data.keys().hasAll(['householdId', 'itemId', 'itemName', 'action', 'quantityDelta', 'unit', 'estimatedWeightKg', 'estimatedSavedInr', 'actorUid', 'actorName', 'note', 'createdAt'])
+        && data.keys().hasOnly(['householdId', 'itemId', 'itemName', 'action', 'quantityDelta', 'unit', 'estimatedWeightKg', 'estimatedSavedInr', 'actorUid', 'actorName', 'note', 'createdAt'])
+        && data.householdId == householdId
+        && data.itemId is string && data.itemId.size() <= 128
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.action in ['added', 'consumed', 'donated', 'composted', 'recycled', 'discarded', 'updated']
+        && data.quantityDelta is number && data.quantityDelta >= 0 && data.quantityDelta <= 10000
+        && data.unit is string && data.unit.size() <= 20
+        && data.estimatedWeightKg is number && data.estimatedWeightKg >= 0 && data.estimatedWeightKg <= 10000
+        && data.estimatedSavedInr is number && data.estimatedSavedInr >= 0 && data.estimatedSavedInr <= 1000000
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.note is string && data.note.size() <= 250
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, householdId) {
+      return data.keys().hasAll(['householdId', 'title', 'message', 'severity', 'itemId', 'read', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['householdId', 'title', 'message', 'severity', 'itemId', 'read', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.householdId == householdId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 350
+        && data.severity in ['info', 'warning', 'urgent']
+        && data.itemId is string && data.itemId.size() <= 128
+        && data.read is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, householdId) {
+      return data.keys().hasAll(['householdId', 'role', 'content', 'authorUid', 'createdAt'])
+        && data.keys().hasOnly(['householdId', 'role', 'content', 'authorUid', 'createdAt'])
+        && data.householdId == householdId
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && isValidId(data.authorUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFoodCategory(data) {
+      return data.keys().hasAll(['name', 'defaultStorage', 'typicalShelfLifeDays', 'safetyNote', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'defaultStorage', 'typicalShelfLifeDays', 'safetyNote', 'sortOrder', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.defaultStorage is string && data.defaultStorage.size() >= 1 && data.defaultStorage.size() <= 40
+        && data.typicalShelfLifeDays is int && data.typicalShelfLifeDays >= 1 && data.typicalShelfLifeDays <= 3650
+        && data.safetyNote is string && data.safetyNote.size() <= 300
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCuratedRecipe(data) {
+      return data.keys().hasAll(['title', 'cuisine', 'mealType', 'dietType', 'prepTimeMinutes', 'difficulty', 'ingredients', 'steps', 'published', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'cuisine', 'mealType', 'dietType', 'prepTimeMinutes', 'difficulty', 'ingredients', 'steps', 'published', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.cuisine is string && data.cuisine.size() >= 1 && data.cuisine.size() <= 60
+        && data.mealType is string && data.mealType.size() >= 1 && data.mealType.size() <= 40
+        && data.dietType in ['Vegetarian', 'Eggetarian', 'Non-Vegetarian', 'Vegan']
+        && data.prepTimeMinutes is int && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 600
+        && data.difficulty in ['Easy', 'Medium', 'Hard']
+        && isValidStringList(data.ingredients, 30, 140)
+        && isValidStringList(data.steps, 30, 500)
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWasteGuide(data) {
+      return data.keys().hasAll(['section', 'title', 'summary', 'steps', 'safetyWarning', 'published', 'updatedAt'])
+        && data.keys().hasOnly(['section', 'title', 'summary', 'steps', 'safetyWarning', 'published', 'updatedAt'])
+        && data.section in ['composting', 'reuse', 'recycling', 'safe_disposal']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && isValidStringList(data.steps, 15, 250)
+        && data.safetyWarning is string && data.safetyWarning.size() <= 300
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['userId', 'userName', 'category', 'subject', 'message', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'category', 'subject', 'message', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && data.category in ['bug', 'feature', 'content', 'general']
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && data.status in ['open', 'reviewed', 'resolved']
+        && data.adminNote is string && data.adminNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(userId) && isAdmin() && (request.method == 'delete' || isValidAdminRecord(incoming()));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isVerified() && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'activeHouseholdId', 'householdSize', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isVerified() && isValidId(userId) && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'expiryRemindersEnabled', 'reminderLeadDays', 'allowAiInventoryContext', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /householdInvites/{inviteCode} {
+      allow get: if isSignedIn() && isValidId(inviteCode) && (resource == null || existing().status == 'active' || existing().createdBy == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isVerified() && isValidId(inviteCode)
+        && isValidHouseholdInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          isHouseholdOwner(incoming().householdId) ||
+          getAfter(/databases/$(database)/documents/households/$(incoming().householdId)).data.ownerId == request.auth.uid ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() && isVerified() && isValidId(inviteCode)
+        && isValidHouseholdInvite(incoming())
+        && incoming().householdId == existing().householdId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || (isHouseholdOwner(existing().householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role'])));
+      allow delete: if isSignedIn() && isVerified() && isValidId(inviteCode) && (isHouseholdOwner(existing().householdId) || isAdmin());
+    }
+
+    match /households/{householdId} {
+      allow get: if isSignedIn() && isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isVerified() && isValidId(householdId)
+        && isValidHousehold(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid)).data.role == 'owner';
+      allow update: if isSignedIn() && isVerified() && isValidId(householdId)
+        && isValidHousehold(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isHouseholdOwner(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'size', 'dietaryPreference', 'regionalCuisines', 'preferredLanguage', 'inviteCode', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && (isHouseholdOwner(householdId) || isAdmin());
+
+      match /members/{memberId} {
+        allow get: if isValidId(householdId) && isValidId(memberId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(memberId)
+          && isValidHouseholdMember(incoming())
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            (memberId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'owner' && getAfter(/databases/$(database)/documents/households/$(householdId)).data.ownerId == request.auth.uid) ||
+            isHouseholdOwner(householdId) ||
+            (
+              memberId == request.auth.uid &&
+              incoming().uid == request.auth.uid &&
+              incoming().inviteCodeUsed.size() >= 6 &&
+              exists(/databases/$(database)/documents/householdInvites/$(incoming().inviteCodeUsed)) &&
+              get(/databases/$(database)/documents/householdInvites/$(incoming().inviteCodeUsed)).data.householdId == householdId &&
+              get(/databases/$(database)/documents/householdInvites/$(incoming().inviteCodeUsed)).data.status == 'active' &&
+              incoming().role == get(/databases/$(database)/documents/householdInvites/$(incoming().inviteCodeUsed)).data.role
+            ) ||
+            isAdmin()
+          );
+        allow update: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(memberId)
+          && isValidHouseholdMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isHouseholdOwner(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'dietaryNote', 'displayName', 'updatedAt'])) ||
+            (isOwner(memberId) && isHouseholdMember(householdId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['dietaryNote', 'displayName', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(memberId) && (
+          isAdmin() ||
+          (isHouseholdOwner(householdId) && memberId != request.auth.uid) ||
+          (isOwner(memberId) && existing().role != 'owner')
+        );
+      }
+
+      match /inventory/{itemId} {
+        allow get: if isValidId(householdId) && isValidId(itemId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId)
+          && isValidInventoryItem(incoming(), householdId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (canEditHousehold(householdId) || isAdmin());
+        allow update: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId)
+          && isValidInventoryItem(incoming(), householdId)
+          && incoming().householdId == existing().householdId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (canEditHousehold(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'quantity', 'weight', 'unit', 'purchaseDate', 'bestBeforeDate', 'useByDate', 'condition', 'storageLocation', 'priceInr', 'notes', 'status', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId) && (canEditHousehold(householdId) || isAdmin());
+      }
+
+      match /shopping/{itemId} {
+        allow get: if isValidId(householdId) && isValidId(itemId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId)
+          && isValidShoppingItem(incoming(), householdId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (canEditHousehold(householdId) || isAdmin());
+        allow update: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId)
+          && isValidShoppingItem(incoming(), householdId)
+          && incoming().householdId == existing().householdId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (canEditHousehold(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'quantity', 'unit', 'purchased', 'addedToInventory', 'estimatedPriceInr', 'notes', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(itemId) && (canEditHousehold(householdId) || isAdmin());
+      }
+
+      match /savedRecipes/{recipeId} {
+        allow get: if isValidId(householdId) && isValidId(recipeId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(recipeId)
+          && isValidSavedRecipe(incoming(), householdId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (canEditHousehold(householdId) || isAdmin());
+        allow update: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(recipeId)
+          && isValidSavedRecipe(incoming(), householdId)
+          && incoming().householdId == existing().householdId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (canEditHousehold(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['plannedDay', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(recipeId) && (canEditHousehold(householdId) || isAdmin());
+      }
+
+      match /activities/{activityId} {
+        allow get: if isValidId(householdId) && isValidId(activityId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(activityId)
+          && isValidActivityRecord(incoming(), householdId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (canEditHousehold(householdId) || isAdmin());
+        allow update, delete: if isValidId(householdId) && isValidId(activityId) && isAdmin();
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(householdId) && isValidId(notifId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(notifId)
+          && isValidNotification(incoming(), householdId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (canEditHousehold(householdId) || isAdmin());
+        allow update: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(notifId)
+          && isValidNotification(incoming(), householdId)
+          && incoming().householdId == existing().householdId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isHouseholdMember(householdId) && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(notifId) && (canEditHousehold(householdId) || isAdmin());
+      }
+
+      match /chatMessages/{messageId} {
+        allow get: if isValidId(householdId) && isValidId(messageId) && (isHouseholdMember(householdId) || isAdmin());
+        allow list: if isValidId(householdId) && (isHouseholdMember(householdId) || isAdmin());
+        allow create: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(messageId)
+          && isValidChatMessage(incoming(), householdId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isHouseholdMember(householdId) || isAdmin());
+        allow update: if false;
+        allow delete: if isSignedIn() && isVerified() && isValidId(householdId) && isValidId(messageId) && (canEditHousehold(householdId) || isAdmin());
+      }
+    }
+
+    match /foodCategories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidFoodCategory(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /curatedRecipes/{recipeId} {
+      allow get: if isSignedIn() && isValidId(recipeId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+      allow create, update: if isValidId(recipeId) && isAdmin() && isValidCuratedRecipe(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(recipeId) && isAdmin();
+    }
+
+    match /wasteGuides/{guideId} {
+      allow get: if isSignedIn() && isValidId(guideId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+      allow create, update: if isValidId(guideId) && isAdmin() && isValidWasteGuide(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(guideId) && isAdmin();
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isVerified() && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(feedbackId) && isAdmin()
+        && isValidFeedback(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status != 'resolved';
+      allow delete: if isValidId(feedbackId) && (isAdmin() || (isSignedIn() && isVerified() && existing().userId == request.auth.uid && existing().status == 'open'));
+    }
+  }
+}

@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's household profile and culinary preferences (non-PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "activeHouseholdId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "householdSize": { "type": "integer" },
+        "dietaryPreference": { "type": "string", "enum": ["Vegetarian", "Eggetarian", "Non-Vegetarian", "Vegan", "Jain"] },
+        "regionalCuisines": { "type": "array" },
+        "preferredLanguage": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "householdSize", "dietaryPreference", "regionalCuisines", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII and notification/privacy controls for a user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "expiryRemindersEnabled": { "type": "boolean" },
+        "reminderLeadDays": { "type": "integer" },
+        "allowAiInventoryContext": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "expiryRemindersEnabled", "reminderLeadDays", "allowAiInventoryContext", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Shared Indian household kitchen workspace.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "size": { "type": "integer" },
+        "dietaryPreference": { "type": "string", "enum": ["Vegetarian", "Eggetarian", "Non-Vegetarian", "Vegan", "Jain"] },
+        "regionalCuisines": { "type": "array" },
+        "preferredLanguage": { "type": "string", "maxLength": 30 },
+        "inviteCode": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "size", "dietaryPreference", "regionalCuisines", "preferredLanguage", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Member entry and role permissions within a household.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "editor", "viewer"] },
+        "dietaryNote": { "type": "string", "maxLength": 120 },
+        "inviteCodeUsed": { "type": "string", "maxLength": 24 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt", "updatedAt"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "Invite record allowing authorized family members to join a household.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "householdName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["editor", "viewer"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "householdName", "role", "createdBy", "status", "createdAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Household food inventory item with expiry tracking and safety guidance.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "quantity": { "type": "number" },
+        "weight": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "g", "litre", "ml", "pieces", "packets"] },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "bestBeforeDate": { "type": "string", "maxLength": 20 },
+        "useByDate": { "type": "string", "maxLength": 20 },
+        "condition": { "type": "string", "enum": ["Fresh", "Opened", "Ripening", "Inspect Label", "Spoiled"] },
+        "storageLocation": { "type": "string", "maxLength": 50 },
+        "priceInr": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "consumed", "donated", "composted", "recycled", "discarded"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "name", "category", "quantity", "weight", "unit", "purchaseDate", "bestBeforeDate", "useByDate", "condition", "storageLocation", "priceInr", "notes", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "Smart shopping list entry scoped to a household.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["kg", "g", "litre", "ml", "pieces", "packets"] },
+        "purchased": { "type": "boolean" },
+        "addedToInventory": { "type": "boolean" },
+        "estimatedPriceInr": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "name", "category", "quantity", "unit", "purchased", "addedToInventory", "estimatedPriceInr", "notes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SavedRecipe": {
+      "title": "SavedRecipe",
+      "description": "Favorite or meal-planned Indian recipe saved by the household.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "cuisine": { "type": "string", "maxLength": 60 },
+        "mealType": { "type": "string", "maxLength": 40 },
+        "dietType": { "type": "string", "enum": ["Vegetarian", "Eggetarian", "Non-Vegetarian", "Vegan"] },
+        "prepTimeMinutes": { "type": "integer" },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard"] },
+        "ingredients": { "type": "array" },
+        "steps": { "type": "array" },
+        "substitutions": { "type": "array" },
+        "missingIngredients": { "type": "array" },
+        "plannedDay": { "type": "string", "maxLength": 40 },
+        "safetyNote": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "title", "cuisine", "mealType", "dietType", "prepTimeMinutes", "difficulty", "ingredients", "steps", "substitutions", "missingIngredients", "plannedDay", "safetyNote", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ActivityRecord": {
+      "title": "ActivityRecord",
+      "description": "Logged food consumption, composting, donation, or disposal activity for sustainability tracking.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": { "type": "string", "enum": ["added", "consumed", "donated", "composted", "recycled", "discarded", "updated"] },
+        "quantityDelta": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 20 },
+        "estimatedWeightKg": { "type": "number" },
+        "estimatedSavedInr": { "type": "number" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "itemId", "itemName", "action", "quantityDelta", "unit", "estimatedWeightKg", "estimatedSavedInr", "actorUid", "actorName", "note", "createdAt"]
+    },
+    "HouseholdNotification": {
+      "title": "HouseholdNotification",
+      "description": "Shared household alert or expiry reminder.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 350 },
+        "severity": { "type": "string", "enum": ["info", "warning", "urgent"] },
+        "itemId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "title", "message", "severity", "itemId", "read", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Persisted Sprout Assistant conversation message.",
+      "type": "object",
+      "properties": {
+        "householdId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["householdId", "role", "content", "authorUid", "createdAt"]
+    },
+    "FoodCategory": {
+      "title": "FoodCategory",
+      "description": "Admin-managed Indian household food category definition.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "defaultStorage": { "type": "string", "maxLength": 40 },
+        "typicalShelfLifeDays": { "type": "integer" },
+        "safetyNote": { "type": "string", "maxLength": 300 },
+        "sortOrder": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "defaultStorage", "typicalShelfLifeDays", "safetyNote", "sortOrder", "updatedAt"]
+    },
+    "CuratedRecipe": {
+      "title": "CuratedRecipe",
+      "description": "Admin-curated Indian recipe library item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "cuisine": { "type": "string", "maxLength": 60 },
+        "mealType": { "type": "string", "maxLength": 40 },
+        "dietType": { "type": "string", "enum": ["Vegetarian", "Eggetarian", "Non-Vegetarian", "Vegan"] },
+        "prepTimeMinutes": { "type": "integer" },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard"] },
+        "ingredients": { "type": "array" },
+        "steps": { "type": "array" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "cuisine", "mealType", "dietType", "prepTimeMinutes", "difficulty", "ingredients", "steps", "published", "updatedAt"]
+    },
+    "WasteGuide": {
+      "title": "WasteGuide",
+      "description": "Admin-managed educational card for composting, reuse, recycling, and safe disposal.",
+      "type": "object",
+      "properties": {
+        "section": { "type": "string", "enum": ["composting", "reuse", "recycling", "safe_disposal"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "steps": { "type": "array" },
+        "safetyWarning": { "type": "string", "maxLength": 300 },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["section", "title", "summary", "steps", "safetyWarning", "published", "updatedAt"]
+    },
+    "FeedbackEntry": {
+      "title": "FeedbackEntry",
+      "description": "User feedback submission reviewed by administrators.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["bug", "feature", "content", "general"] },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "category", "subject", "message", "status", "adminNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and culinary preferences, accessible only by owner or admin."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private PII, notification, and privacy preferences isolated to the owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator marker records."
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Household kitchen configuration and ownership."
+    },
+    "/households/{householdId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Authorized household family members and roles."
+    },
+    "/householdInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Active household invite tokens."
+    },
+    "/households/{householdId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Household food inventory items."
+    },
+    "/households/{householdId}/shopping/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "Household shared shopping list items."
+    },
+    "/households/{householdId}/savedRecipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/SavedRecipe" },
+      "description": "Saved and planned household recipes."
+    },
+    "/households/{householdId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityRecord" },
+      "description": "Household food waste, consumption, and sustainability log."
+    },
+    "/households/{householdId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/HouseholdNotification" },
+      "description": "Shared household expiry and action reminders."
+    },
+    "/households/{householdId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Persisted Sprout Assistant chat history."
+    },
+    "/foodCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/FoodCategory" },
+      "description": "Admin-managed Indian food categories."
+    },
+    "/curatedRecipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/CuratedRecipe" },
+      "description": "Admin-managed Indian recipes."
+    },
+    "/wasteGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/WasteGuide" },
+      "description": "Admin-managed waste management educational guides."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackEntry" },
+      "description": "User feedback and admin triage status."
+    }
+  }
+}
